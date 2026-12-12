@@ -1,0 +1,4 @@
+1. Installa Node.js (versione LTS) da nodejs.org
+2. Apri il terminale in questa cartella
+3. npm install
+4. npm start

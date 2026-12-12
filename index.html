@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Premium</title>
+<style>
+  html,body{margin:0;height:100%;background:#0a1020;color:#eef2ff;font-family:"Segoe UI",system-ui,sans-serif}
+  body{display:flex;flex-direction:column}
+  header{display:flex;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid #1d2942}
+  strong{font-size:20px;font-style:italic;font-weight:900;margin-right:12px}
+  button,input{font:inherit;color:#fff;border:0;border-radius:999px;padding:9px 18px;background:#17213a}
+  button{cursor:pointer}
+  input{flex:1}
+  #go{background:#3d6bff}
+  :focus-visible{outline:2px solid #8fabff}
+  main{flex:1;position:relative}
+  webview{position:absolute;inset:0;opacity:0;pointer-events:none}
+  webview.on{opacity:1;pointer-events:auto}
+  #msg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:28px;font-weight:800}
+  #msg{overflow:auto;padding:24px}
+  #msg[hidden]{display:none}
+  #links{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;max-width:900px;margin:0 auto 28px}
+  .tile{display:flex;gap:4px;align-items:center;background:#17213a;border-radius:16px;padding:6px}
+  .tile button{font-size:20px;font-weight:800;padding:24px 28px}
+  .tile .del{font-size:16px;padding:8px 12px;background:none}
+  #add{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;font-size:15px}
+  #add input{flex:none;width:260px}
+  #save{background:#3d6bff}
+</style></head><body>
+<header>
+  <strong>PREMIUM</strong>
+  <button id="back" aria-label="Indietro">‹</button>
+  <button id="home">Home</button>
+  <input id="url" placeholder="Incolla un link e premi Invio" autocomplete="off">
+  <button id="go">Apri</button>
+  <button id="ext" hidden></button>
+  <button id="ita" aria-pressed="false">Solo ITA: no</button>
+</header>
+<main>
+  <div id="msg">
+    <p id="status">Link rapidi</p>
+    <div id="links"></div>
+    <div id="add">
+      <input id="qname" placeholder="Nome del sito">
+      <input id="qurl" placeholder="Incolla il link">
+      <button id="save">Salva</button>
+    </div>
+  </div>
+  <webview id="view" partition="persist:web" src="about:blank" allowfullscreen allowpopups></webview>
+</main>
+<script src="theme.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const view = $('view'), url = $('url'), msg = $('msg'), status = $('status');
+let start = '';
+function open(address) {
+  if (!address) return;
+  if (!/^https?:\/\//i.test(address)) address = 'https://' + address;
+  start = address;
+  status.textContent = 'Caricamento…';
+  view.classList.remove('on');
+  msg.hidden = false;
+  view.src = address;
+  url.value = '';            // il link non resta in vista
+  url.blur();
+}
+view.addEventListener('dom-ready', async () => {
+  if (view.getURL() === 'about:blank') return;
+  await view.insertCSS(window.THEME_CSS, { cssOrigin: 'user' });
+  view.classList.add('on');
+  msg.hidden = true;
+});
+view.addEventListener('did-fail-load', e => {
+  if (!e.isMainFrame || e.errorCode === -3) return;
+  view.classList.remove('on');
+  msg.hidden = false;
+  status.textContent = 'Pagina non raggiungibile. Controlla il link.';
+});
+// link verso un altro dominio: decidi tu se è il player o una pubblicità
+function offer(address) {
+  $('ext').textContent = 'Apri ' + new URL(address).hostname;
+  $('ext').hidden = false;
+  $('ext').onclick = () => { $('ext').hidden = true; view.src = address; };
+}
+// video avviato con audio: schermo intero (anche se il player è in un riquadro)
+const FULL = `(() => {
+  if (document.fullscreenElement) return;
+  const area = e => e.clientWidth * e.clientHeight;
+  const videos = [...document.querySelectorAll('video')];
+  let el = videos.filter(v => !v.paused && !v.muted && v.clientWidth > 300).sort((a,b) => area(b)-area(a))[0];
+  if (!el && !videos.length) el = [...document.querySelectorAll('iframe')]
+    .filter(f => f.clientWidth > 400 && f.clientHeight > 220).sort((a,b) => area(b)-area(a))[0];
+  if (el) el.requestFullscreen().catch(() => {});
+})()`;
+view.addEventListener('media-started-playing', () => view.executeJavaScript(FULL, true));
+
+// Solo ITA: agisce solo se la pagina etichetta i contenuti come ITA
+const ONLY_ITA = `(() => {
+  const filter = () => {
+    // la scheda è il blocco più grande che contiene una sola copertina
+    const covers = e => new Set([...e.querySelectorAll('a[href]')]
+      .filter(a => a.querySelector('img')).map(a => a.href)).size;
+    const cards = [...new Set([...document.querySelectorAll('a[href] img')].map(img => {
+      let c = img.closest('a');
+      while (c.parentElement && c.parentElement !== document.body &&
+             covers(c.parentElement) === 1 && !c.parentElement.querySelector('input')) c = c.parentElement;
+      return c;
+    }))];
+    const isIta = c => {
+      const marks = [c, ...c.querySelectorAll('a,img,[title]')]
+        .map(e => [e.title, e.alt, e.getAttribute('href'), e.getAttribute('src')].join(' '));
+      const t = [c.innerText, ...marks].join(' ').replace(/sub[ ._-]*(ita|italy)/gi, '');
+      return /(^|[^a-z])(ita|italy|italia|italiano|italiana)($|[^a-z])/i.test(t);
+    };
+    if (cards.some(isIta)) cards.forEach(c => { if (!isIta(c)) c.style.setProperty('display','none','important'); });
+  };
+  filter();
+  let timer;
+  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(filter, 400); })
+    .observe(document.body, { childList: true, subtree: true });
+})()`;
+let ita = false;
+$('ita').onclick = () => {
+  ita = !ita;
+  $('ita').textContent = 'Solo ITA: ' + (ita ? 'sì' : 'no');
+  $('ita').setAttribute('aria-pressed', ita);
+  if (view.getURL() !== 'about:blank') view.reload();
+};
+view.addEventListener('dom-ready', () => { if (ita) view.executeJavaScript(ONLY_ITA); });
+
+$('go').onclick = () => open(url.value.trim());
+url.onkeydown = e => { if (e.key === 'Enter') open(url.value.trim()); };
+$('back').onclick = () => { if (view.canGoBack()) view.goBack(); };
+$('home').onclick = () => {
+  view.classList.remove('on');
+  view.src = 'about:blank';
+  msg.hidden = false;
+  $('ext').hidden = true;
+  status.textContent = 'Link rapidi';
+};
+
+// link rapidi, salvati sul computer
+let links = [];
+try { links = JSON.parse(localStorage.getItem('links')) || []; } catch {}
+function draw() {
+  $('links').replaceChildren(...links.map((l, i) => {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    const go = document.createElement('button');
+    go.textContent = l.name;
+    go.onclick = () => open(l.url);
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '✕';
+    del.setAttribute('aria-label', 'Elimina ' + l.name);
+    del.onclick = () => { links.splice(i, 1); store(); };
+    tile.append(go, del);
+    return tile;
+  }));
+}
+function store() { localStorage.setItem('links', JSON.stringify(links)); draw(); }
+$('save').onclick = () => {
+  const name = $('qname').value.trim(), address = $('qurl').value.trim();
+  if (!name || !address) { status.textContent = 'Scrivi sia il nome sia il link.'; return; }
+  links.push({ name, url: address });
+  $('qname').value = $('qurl').value = '';
+  status.textContent = 'Link rapidi';
+  store();
+};
+draw();
+</script>
+</body></html>
