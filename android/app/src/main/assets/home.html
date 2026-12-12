@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#0a1020;color:#eef2ff;font-family:sans-serif;padding:20px}
+input,button{font-size:16px;border:0;border-radius:99px;padding:14px 18px;background:#17213a;color:#fff}
+input{width:100%;box-sizing:border-box;margin-bottom:10px}
+.row{display:flex;gap:8px;margin-bottom:12px}.row .go{flex:1;font-size:20px;font-weight:800}#save{background:#3d6bff;width:100%}</style>
+<h2>Link rapidi</h2><div id="list"></div>
+<input id="n" placeholder="Nome del sito"><input id="u" placeholder="Incolla il link"><button id="save">Salva</button>
+<script>
+let links=[];try{links=JSON.parse(localStorage.getItem('links'))||[]}catch{}
+function button(text,cls,fn){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;return b}
+function draw(){list.replaceChildren(...links.map((l,i)=>{const r=document.createElement('div');r.className='row';
+r.append(button(l.name,'go',()=>location.href=l.url),button('✕','',()=>{links.splice(i,1);store()}));return r}))}
+function store(){localStorage.setItem('links',JSON.stringify(links));draw()}
+save.onclick=()=>{let url=u.value.trim();const name=n.value.trim();if(!name||!url)return;
+if(!/^https?:\/\//i.test(url))url='https://'+url;links.push({name,url});n.value=u.value='';store()};
+draw();
+</script>
